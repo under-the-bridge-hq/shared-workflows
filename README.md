@@ -19,7 +19,7 @@ jobs:
 
 | Input | Default | 説明 |
 |---|---|---|
-| `scan-mode` | `protect` | `protect`(差分のみ) / `detect`(全履歴) |
+| `scan-mode` | `protect` | `protect`(PR の base〜head のコミットのみ。PR 以外のイベントでは全履歴) / `detect`(全履歴) |
 | `config-path` | `""` | カスタム設定ファイルパス |
 
 ### sensitive-files.yaml
