@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       scan-mode:
-        description: "スキャンモード: 'protect'(差分のみ) or 'detect'(全履歴)"
+        description: "スキャンモード: 'protect'(PR の差分のみ。PR 以外では全履歴) or 'detect'(全履歴)"
         type: string
         default: "protect"
 
@@ -22,9 +22,15 @@ jobs:
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz -C /usr/local/bin gitleaks
 
       - name: Run gitleaks
+        env:
+          SCAN_MODE: ${{ inputs.scan-mode }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "${{ inputs.scan-mode }}" = "detect" ]; then
-            gitleaks detect --source . --verbose --exit-code 1
+          if [ "$SCAN_MODE" != "detect" ] && [ -n "$BASE_SHA" ]; then
+            # PR: base から head までのコミットだけを検査する
+            gitleaks git --log-opts="$BASE_SHA..$HEAD_SHA" --verbose --exit-code 1 .
           else
-            gitleaks protect --source . --verbose --staged --exit-code 1
+            # detect 指定、または PR 以外のイベント: 全履歴を検査する
+            gitleaks git --verbose --exit-code 1 .
           fi
