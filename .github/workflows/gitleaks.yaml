@@ -42,9 +42,12 @@ jobs:
           # 呼び出し元の作業ツリーだけを読み取り専用でマウントする。
           # コンテナ（root）と作業ツリー（runner ユーザー）の所有者が異なるため、
           # git の dubious ownership で止まらないよう safe.directory を明示する。
+          # .gitleaks.toml の [extend] の相対 path は作業ディレクトリ基準で解決されるため、
+          # 変更前と同じく呼び出し元のルート（/repo）で起動する。
           gitleaks() {
             docker run --rm --network none \
               --volume "$GITHUB_WORKSPACE/target:/repo:ro" \
+              --workdir /repo \
               --env GIT_CONFIG_COUNT=1 \
               --env GIT_CONFIG_KEY_0=safe.directory \
               --env GIT_CONFIG_VALUE_0=/repo \
