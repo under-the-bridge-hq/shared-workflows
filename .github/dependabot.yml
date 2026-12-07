@@ -3,7 +3,9 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "monthly"
-    labels:
-      - "dependencies"
-      - "github-actions"
+      interval: "weekly"
+
+  - package-ecosystem: "docker"
+    directory: "/gitleaks"
+    schedule:
+      interval: "weekly"

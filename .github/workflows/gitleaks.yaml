@@ -14,14 +14,24 @@ jobs:
     permissions:
       contents: read
     steps:
+      # 走査対象: 呼び出し元リポジトリの全履歴
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          path: target
+          persist-credentials: false
 
-      - name: Install gitleaks
-        run: |
-          GITLEAKS_VERSION=$(curl -s https://api.github.com/repos/gitleaks/gitleaks/releases/latest | jq -r '.tag_name' | sed 's/^v//')
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz -C /usr/local/bin gitleaks
+      # gitleaks の版を固定した Dockerfile: この再利用 workflow 自身の revision から取得する
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared-workflows
+          persist-credentials: false
+
+      - name: Build gitleaks image
+        # build context は共有元の gitleaks/ だけにする（呼び出し元の Dockerfile はビルドしない）
+        run: docker build --tag gitleaks-pinned:local shared-workflows/gitleaks
 
       - name: Run gitleaks
         env:
@@ -29,10 +39,21 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # 呼び出し元の作業ツリーだけを読み取り専用でマウントする。
+          # コンテナ（root）と作業ツリー（runner ユーザー）の所有者が異なるため、
+          # git の dubious ownership で止まらないよう safe.directory を明示する。
+          gitleaks() {
+            docker run --rm --network none \
+              --volume "$GITHUB_WORKSPACE/target:/repo:ro" \
+              --env GIT_CONFIG_COUNT=1 \
+              --env GIT_CONFIG_KEY_0=safe.directory \
+              --env GIT_CONFIG_VALUE_0=/repo \
+              gitleaks-pinned:local "$@"
+          }
           if [ "$SCAN_MODE" != "detect" ] && [ -n "$BASE_SHA" ]; then
             # PR: base から head までのコミットだけを検査する
-            gitleaks git --log-opts="$BASE_SHA..$HEAD_SHA" --verbose --exit-code 1 .
+            gitleaks git --log-opts="$BASE_SHA..$HEAD_SHA" --verbose --exit-code 1 /repo
           else
             # detect 指定、または PR 以外のイベント: 全履歴を検査する
-            gitleaks git --verbose --exit-code 1 .
+            gitleaks git --verbose --exit-code 1 /repo
           fi
